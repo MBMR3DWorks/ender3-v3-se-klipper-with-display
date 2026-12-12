@@ -2,6 +2,11 @@
 
 [![Build Firmware](https://github.com/Atomique13/ender3-v3-se-klipper-with-display/actions/workflows/build-firmware.yaml/badge.svg)](https://github.com/Atomique13/ender3-v3-se-klipper-with-display/actions/workflows/build-firmware.yaml)
 
+> [!NOTE]
+> **This is a fork by [MBMR 3D Works](https://github.com/MBMR3DWorks)** of [jpcurti/ender3-v3-se-klipper-with-display](https://github.com/jpcurti/ender3-v3-se-klipper-with-display). All credit for the display support goes to jpcurti and the contributors credited below.
+> Changes in this fork (bug fixes for `prtouch.py`, the display and the serial bridge, plus example configs) are listed in [MODIFICACIONES.md](MODIFICACIONES.md).
+> **Documentación en español:** [README_ES.md](README_ES.md).
+
 # Modified Klipper for the Creality Ender 3 V3 SE with display support
 
 This is a modified [Klipper](https://www.klipper3d.org/) that supports the original **Creality E3V3SE (Ender 3 V3 SE)** display by combining [E4ST2W3ST serial bridge](https://github.com/Klipper3d/klipper/commit/6469418d73be6743a7130b50fdb5a57d311435ca) with the [printer's display interface](https://github.com/jpcurti/E3V3SE_display_klipper) to make it possible to use the printer's display without any hardware modification. This repository is forked from [0XD34Ds klipper config](https://github.com/0xD34D/klipper_ender3_v3_se), but its commits can be applied separately from any other configuration.

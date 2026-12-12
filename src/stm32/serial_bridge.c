@@ -131,6 +131,7 @@ serial_bridge_get_active_config_for_usart(USART_TypeDef* usart){
 }
 
 void serial_bridge_handle_uart_irq(serial_bridge_config_t* config){
+    if (!config) { USART2->CR1 = 0; return; }
     uint32_t sr = config->usart->SR;
     if (sr & (USART_SR_RXNE | USART_SR_ORE)) {
         // The ORE flag is automatically cleared by reading SR, followed
@@ -216,6 +217,7 @@ serial_bridge_configure(uint8_t* config, uint32_t* baud)
 void
 serial_bridge_init(void)
 {
+    enable_pclock((uint32_t)USART2); USART2->CR1 = 0;
     #if CONFIG_ENABLE_SERIAL_BRIDGE_USART1
     armcm_enable_irq(USART1_serial_bridge_IRQHandler, USART1_IRQn, 0);
     #endif

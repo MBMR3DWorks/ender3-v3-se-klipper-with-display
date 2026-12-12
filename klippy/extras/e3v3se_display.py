@@ -220,7 +220,7 @@ class E3v3seDisplay:
 
     is_dimmed = False
     time_since_movement = 0
-    display_dim_timeout = 300
+    display_dim_timeout = 0
 
     MainMenu = 0
     SelectFile = 1
@@ -1243,6 +1243,8 @@ class E3v3seDisplay:
                 self.Draw_Control_Menu()
             elif self.popup_caller == self.Tune:
                 self.Draw_Tune_Menu()
+            elif self.popup_caller == self.PrintProcess:
+                self.Goto_PrintProcess()
             else:
                 self.Goto_MainMenu()
 
@@ -3224,7 +3226,7 @@ class E3v3seDisplay:
             self.color_background_black,
             70,
             105,
-            self.pd.MACHINE_SIZE,
+            "220x220x250",
         )
 
         # Klipper version
@@ -3251,23 +3253,27 @@ class E3v3seDisplay:
             True, self.selected_language, self.icon_TEXT_contact, self.LBLX, 185
         )
         self.lcd.draw_icon(True, self.ICON, self.icon_Contact, 20, 200)
+        line1 = 'MBMR 3D WORKS'
+        line2 = 'https://github.com/MBMR3DWorks'
+        x1 = max(50, int((self.lcd.screen_width - len(line1) * 6) / 2))
+        x2 = max(10, int((self.lcd.screen_width - len(line2) * 6) / 2))
         self.lcd.draw_string(
             False,
-            self.lcd.font_8x8,
+            self.lcd.font_6x12,
             self.color_white,
             self.color_background_black,
-            50,
-            215,
-            "github.com/jpcurti/",
+            x1,
+            212,
+            line1,
         )
         self.lcd.draw_string(
             False,
-            self.lcd.font_8x8,
+            self.lcd.font_6x12,
             self.color_white,
             self.color_background_black,
-            30,
-            230,
-            "ender3-v3-se-klipper-with-display",
+            x2,
+            228,
+            line2,
         )
         self.Draw_Status_Area()
 
@@ -3823,13 +3829,36 @@ class E3v3seDisplay:
         else:
             self.icon_StartInfo(self.select_page.now == 3)
 
+    def Draw_Print_Header(self, msg=None):
+        import unicodedata
+        self.Clear_Title_Bar()
+        text = (msg or "").strip()
+        if text:
+            text = unicodedata.normalize("NFKD", text).encode("ascii", "ignore").decode("ascii")
+            if len(text) > 28:
+                text = text[:25] + "..."
+            self.lcd.draw_string_centered(
+                False,
+                self.lcd.font_8x16,
+                self.color_white,
+                self.color_background_grey,
+                8,
+                16,
+                self.lcd.screen_width / 2,
+                self.HEADER_HEIGHT / 2,
+                text,
+            )
+        else:
+            self.lcd.draw_icon(
+                True, self.selected_language, self.icon_TEXT_header_printing, 29, 1
+            )
+
     def Goto_PrintProcess(self):
         self.checkkey = self.PrintProcess
         self.Clear_Main_Window()
-        # Draw "Printing" on header
-        self.lcd.draw_icon(
-            True, self.selected_language, self.icon_TEXT_header_printing, 29, 1
-        )
+        # Draw "Printing" or active M117 on header
+        msg = self.display_status.message if self.display_status is not None else None
+        self.Draw_Print_Header(msg)
         self.Draw_Printing_Screen()
 
         self.show_tune()
@@ -4429,12 +4458,15 @@ class E3v3seDisplay:
             self.Draw_Status_Area(update)
 
         # Check for errors and/or incoming messages
-        if self.display_status is not None and self.display_status.message and len(self.display_status.message) > 0 and self.last_display_status != self.display_status.message:
-            self.show_popup(self.display_status.message)
-            self.last_display_status = self.display_status.message
+        if self.display_status is not None:
+            msg = self.display_status.message or ""
+            if self.last_display_status != msg:
+                self.last_display_status = msg
+                if self.checkkey == self.PrintProcess:
+                    self.Draw_Print_Header(msg)
 
         self.time_since_movement += 1
-        if (self.time_since_movement >= self.display_dim_timeout) & (not self.is_dimmed):
+        if self.display_dim_timeout > 0 and (self.time_since_movement >= self.display_dim_timeout) and (not self.is_dimmed):
             self.lcd.set_backlight_brightness(5)
             self.is_dimmed = True
         elif (self.time_since_movement < self.display_dim_timeout) & (self.is_dimmed):
