@@ -81,10 +81,31 @@ La V3 SE se flashea con una tarjeta SD desde el bootloader de Creality, y es **m
 
 > **Tip:** usá siempre `/dev/serial/by-id/...` en `[mcu] serial:`. La ruta `by-path` cambia si movés el cable de puerto.
 
-### Firmware de la pantalla
+### Firmware de la pantalla (1.0.6)
 
-Si la pantalla se comporta mal (textos cortados, pantallas que no responden), hace falta **volver a flashear el firmware 1.0.6 de la propia pantalla**
-(la pantalla tiene su propio firmware, separado del de la placa). Seguí el procedimiento del proyecto original / de Creality para tu modelo `TJC3224T132_011N_P04`.
+La pantalla tiene **su propio firmware**, separado del de la placa. Si se comporta mal con el fork
+(textos cortados, pantallas que no responden), hay que volver a cargarle el **1.0.6**.
+
+**Qué archivo:** del paquete oficial de Creality `Ender-3 V3 SE_HWCR4NS200320C13_SWV1.0.6_GD303`
+(descargalo del [Centro de descargas de Creality](https://www.creality.com/download)). Adentro hay dos cosas:
+
+| Archivo | Para qué sirve | ¿Se usa con Klipper? |
+|---|---|---|
+| `TJC_SET/tjc.tft` | Firmware **de la pantalla** | **Sí**, es el que hace falta |
+| `...SWV1.0.6_GD303.bin` | Firmware original **de la placa** | No (lo reemplaza Klipper) |
+
+> Por tratarse de firmware propietario de Creality, **este repositorio no incluye esos archivos**. Descargalos de la fuente oficial.
+
+**Cómo cargarlo** (según la guía de Creality para esta pantalla):
+
+1. Formateá una microSD en **FAT32** con clusters de 4096. Conviene una tarjeta chica (8 a 16 GB).
+2. Copiá la **carpeta completa `TJC_SET`** (con `tjc.tft` adentro) a la **raíz** de la microSD. No copies solo el `.tft`.
+3. Con la impresora **apagada**, insertá la microSD en la ranura de la **propia pantalla** (no en la de la placa).
+4. Encendé la impresora y esperá a que la pantalla muestre el avance de la actualización y el aviso de que terminó.
+5. Esperá unos segundos más, apagá, sacá la microSD y volvé a encender.
+
+> La actualización de la pantalla es independiente del firmware de Klipper de la placa.
+> Si tenés Klipper instalado, **no** hace falta flashear el `.bin` de la placa del paquete de Creality.
 
 ## Configuración de Klipper
 
