@@ -91,7 +91,7 @@ class PrinterData:
     HAS_HOTEND = True
     HOTENDS = 1
     HAS_HEATED_BED = True
-    HAS_FAN = False
+    HAS_FAN = True
     HAS_ZOFFSET_ITEM = True
     HAS_ONESTEP_LEVELING = True
     HAS_PREHEAT = True
@@ -142,8 +142,8 @@ class PrinterData:
     }
 
     material_preset = [
-        material_preset_t("PLA", 200, 60),
-        material_preset_t("ABS", 210, 100),
+        material_preset_t("PLA", 200, 60, 0),
+        material_preset_t("TPU", 210, 50, 0),
     ]
     subdirs = []
     subdirIndex = 0
@@ -173,6 +173,7 @@ class PrinterData:
         self.status = None
 
     def handle_ready(self):
+        self.HAS_FAN = self.printer.lookup_object("fan", None) is not None
         self.update_variable()
         self.get_additional_values()
  
@@ -203,15 +204,14 @@ class PrinterData:
 
         configfile = self.printer.lookup_object(
             "configfile").get_status(self.reactor.monotonic())
-        if "config" in configfile:
-            if "bltouch" in configfile["config"]:
-                if "z_offset" in configfile["config"]["bltouch"]:
-                    if configfile["config"]["bltouch"]["z_offset"]:
-                        self.BABY_Z_VAR = float(
-                            configfile["config"]["bltouch"][
-                                "z_offset"
-                            ]
-                        )
+        cfg_sections = configfile.get("settings") or configfile.get("config") or {}
+        if "bltouch" in cfg_sections:
+            if cfg_sections["bltouch"].get("z_offset"):
+                self.BABY_Z_VAR = float(cfg_sections["bltouch"]["z_offset"])
+        if "extruder" in cfg_sections and cfg_sections["extruder"].get("max_temp") is not None:
+            self.MAX_E_TEMP = int(float(cfg_sections["extruder"]["max_temp"]))
+        if "heater_bed" in cfg_sections and cfg_sections["heater_bed"].get("max_temp") is not None:
+            self.BED_MAX_TARGET = int(float(cfg_sections["heater_bed"]["max_temp"]))
     
     def ishomed(self):
         if (
@@ -297,9 +297,12 @@ class PrinterData:
             "heater_bed").get_status(self.reactor.monotonic())
         extruder = self.printer.lookup_object(
             "extruder").get_status(self.reactor.monotonic())
-        fan = self.printer.lookup_object(
-            "fan").get_status(self.reactor.monotonic())
-        fanSpeed = fan['speed'] * 100
+        fan_obj = self.printer.lookup_object("fan", None)
+        if fan_obj is not None:
+            fan = fan_obj.get_status(self.reactor.monotonic())
+            fanSpeed = int(round(fan['speed'] * 100))
+        else:
+            fanSpeed = 0
         Update = False
         try:
             if self.thermalManager["temp_bed"]["celsius"] != int(bed["temperature"]):
@@ -322,8 +325,8 @@ class PrinterData:
                     extruder["target"]
                 )
                 Update = True
-            if self.thermalManager["fan_speed"][0] != int(fan["speed"] * 100):
-                self.thermalManager["fan_speed"][0] = int(fan["speed"] * 100)
+            if self.thermalManager["fan_speed"][0] != fanSpeed:
+                self.thermalManager["fan_speed"][0] = fanSpeed
                 Update = True
             if self.feedrate_percentage != print_speed:
                 self.feedrate_percentage = print_speed
@@ -402,17 +405,21 @@ class PrinterData:
         self.setBedTemp(0)
 
     def zero_fan_speeds(self):
-        pass
+        self.setFanSpeed(0)
 
     def preheat(self, profile):
         if profile == "PLA":
             self.preHeat(
                 self.material_preset[0].bed_temp, self.material_preset[0].hotend_temp
             )
-        elif profile == "ABS":
+            if self.HAS_FAN:
+                self.setFanSpeed(self.material_preset[0].fan_speed)
+        elif profile in ("TPU", "ABS"):
             self.preHeat(
                 self.material_preset[1].bed_temp, self.material_preset[1].hotend_temp
             )
+            if self.HAS_FAN:
+                self.setFanSpeed(self.material_preset[1].fan_speed)
 
     def preHeat(self, bedtemp, exttemp, toolnum=0):
         # these work but invoke a wait which hangs the screen until they finish.
@@ -511,6 +518,178 @@ class PrinterData:
 
     def setBedTemp(self, target):
         self.sendGCode("M140 S%s" % str(target))
+
+    def setFanSpeed(self, percent):
+        """Set part-cooling fan speed as a 0-100 percentage."""
+        percent = max(0, min(100, int(round(percent))))
+        self.thermalManager["fan_speed"][0] = percent
+        self.fan_speed = percent
+        try:
+            if percent <= 0:
+                self.sendGCode("M107")
+            else:
+                pwm_val = int(round(percent * 255.0 / 100.0))
+                self.sendGCode("M106 S%d" % pwm_val)
+        except Exception as e:
+            self.error("Failed setting fan speed: %s" % e)
+
+    def get_motion_limits(self):
+        """Return current runtime motion limits from Klipper toolhead/kinematics/extruder."""
+        limits = {
+            "max_velocity": 500.0,
+            "max_accel": 4000.0,
+            "square_corner_velocity": 5.0,
+            "minimum_cruise_ratio": 0.5,
+            "max_z_velocity": 15.0,
+            "max_z_accel": 100.0,
+            "max_e_velocity": 60.0,
+            "max_e_accel": 3000.0,
+        }
+        try:
+            toolhead = self.printer.lookup_object("toolhead", None)
+            if toolhead is None:
+                return limits
+            th_status = toolhead.get_status(self.reactor.monotonic())
+            limits["max_velocity"] = float(th_status.get("max_velocity", limits["max_velocity"]))
+            limits["max_accel"] = float(th_status.get("max_accel", limits["max_accel"]))
+            limits["square_corner_velocity"] = float(
+                th_status.get("square_corner_velocity", limits["square_corner_velocity"])
+            )
+            limits["minimum_cruise_ratio"] = float(
+                th_status.get("minimum_cruise_ratio", limits["minimum_cruise_ratio"])
+            )
+            kin = toolhead.get_kinematics() if hasattr(toolhead, "get_kinematics") else None
+            if kin is not None:
+                if getattr(kin, "max_z_velocity", None) is not None:
+                    limits["max_z_velocity"] = float(kin.max_z_velocity)
+                if getattr(kin, "max_z_accel", None) is not None:
+                    limits["max_z_accel"] = float(kin.max_z_accel)
+            extruder = toolhead.get_extruder() if hasattr(toolhead, "get_extruder") else None
+            if extruder is not None:
+                if getattr(extruder, "max_e_velocity", None) is not None:
+                    limits["max_e_velocity"] = float(extruder.max_e_velocity)
+                if getattr(extruder, "max_e_accel", None) is not None:
+                    limits["max_e_accel"] = float(extruder.max_e_accel)
+        except Exception as e:
+            self.error("Failed reading motion limits: %s" % e)
+        return limits
+
+    def _safe_send_gcode(self, cmd):
+        try:
+            self.sendGCode(cmd)
+        except Exception as e:
+            self.error("Failed running GCode '%s': %s" % (cmd, e))
+
+    def set_max_velocity(self, velocity):
+        """Set toolhead max velocity at runtime via SET_VELOCITY_LIMIT."""
+        velocity = max(10.0, min(1000.0, float(velocity)))
+        self._safe_send_gcode("SET_VELOCITY_LIMIT VELOCITY=%.1f" % velocity)
+        toolhead = self.printer.lookup_object("toolhead", None)
+        if toolhead is not None and hasattr(toolhead, "get_kinematics"):
+            kin = toolhead.get_kinematics()
+            if getattr(kin, "max_z_velocity", None) is not None and kin.max_z_velocity > velocity:
+                kin.max_z_velocity = velocity
+
+    def set_max_accel(self, accel):
+        """Set toolhead max acceleration at runtime via SET_VELOCITY_LIMIT."""
+        accel = max(100.0, min(20000.0, float(accel)))
+        self._safe_send_gcode("SET_VELOCITY_LIMIT ACCEL=%.1f" % accel)
+        toolhead = self.printer.lookup_object("toolhead", None)
+        if toolhead is not None and hasattr(toolhead, "get_kinematics"):
+            kin = toolhead.get_kinematics()
+            if getattr(kin, "max_z_accel", None) is not None and kin.max_z_accel > accel:
+                kin.max_z_accel = accel
+
+    def set_square_corner_velocity(self, scv):
+        """Set square corner velocity at runtime via SET_VELOCITY_LIMIT."""
+        scv = max(0.5, min(50.0, float(scv)))
+        self._safe_send_gcode("SET_VELOCITY_LIMIT SQUARE_CORNER_VELOCITY=%.1f" % scv)
+
+    def set_minimum_cruise_ratio(self, mcr):
+        """Set minimum cruise ratio (0.00-0.95) at runtime via SET_VELOCITY_LIMIT."""
+        mcr = max(0.0, min(0.95, float(mcr)))
+        self._safe_send_gcode("SET_VELOCITY_LIMIT MINIMUM_CRUISE_RATIO=%.2f" % mcr)
+
+    def set_max_z_velocity(self, velocity):
+        """Set Z-axis runtime velocity limit on Cartesian kinematics."""
+        toolhead = self.printer.lookup_object("toolhead", None)
+        if toolhead is None or not hasattr(toolhead, "get_kinematics"):
+            return
+        kin = toolhead.get_kinematics()
+        if hasattr(kin, "max_z_velocity"):
+            max_xy = float(getattr(toolhead, "max_velocity", 500.0))
+            kin.max_z_velocity = max(1.0, min(max_xy, float(velocity)))
+
+    def set_max_z_accel(self, accel):
+        """Set Z-axis runtime acceleration limit on Cartesian kinematics."""
+        toolhead = self.printer.lookup_object("toolhead", None)
+        if toolhead is None or not hasattr(toolhead, "get_kinematics"):
+            return
+        kin = toolhead.get_kinematics()
+        if hasattr(kin, "max_z_accel"):
+            max_xy = float(getattr(toolhead, "max_accel", 4000.0))
+            kin.max_z_accel = max(10.0, min(max_xy, float(accel)))
+
+    def set_max_e_velocity(self, velocity):
+        """Set extruder-only runtime velocity limit."""
+        toolhead = self.printer.lookup_object("toolhead", None)
+        if toolhead is None or not hasattr(toolhead, "get_extruder"):
+            return
+        extruder = toolhead.get_extruder()
+        if extruder is not None and hasattr(extruder, "max_e_velocity"):
+            extruder.max_e_velocity = max(1.0, min(500.0, float(velocity)))
+
+    def set_max_e_accel(self, accel):
+        """Set extruder-only runtime acceleration limit."""
+        toolhead = self.printer.lookup_object("toolhead", None)
+        if toolhead is None or not hasattr(toolhead, "get_extruder"):
+            return
+        extruder = toolhead.get_extruder()
+        if extruder is not None and hasattr(extruder, "max_e_accel"):
+            extruder.max_e_accel = max(100.0, min(20000.0, float(accel)))
+
+    def get_rotation_distances(self):
+        """Return {axis: (rotation_distance, steps_per_rotation)} for X, Y, Z, and E."""
+        result = {
+            "X": (0.0, 0),
+            "Y": (0.0, 0),
+            "Z": (0.0, 0),
+            "E": (0.0, 0),
+        }
+        try:
+            toolhead = self.printer.lookup_object("toolhead", None)
+            if toolhead is None:
+                return result
+            kin = toolhead.get_kinematics() if hasattr(toolhead, "get_kinematics") else None
+            if kin is not None and hasattr(kin, "get_steppers"):
+                axis_map = {"stepper_x": "X", "stepper_y": "Y", "stepper_z": "Z"}
+                for s in kin.get_steppers():
+                    name = s.get_name()
+                    if name in axis_map and axis_map[name] not in ("_seen",):
+                        rd, spr = s.get_rotation_distance()
+                        if result[axis_map[name]][0] == 0.0:
+                            result[axis_map[name]] = (float(rd), int(spr))
+            extruder = toolhead.get_extruder() if hasattr(toolhead, "get_extruder") else None
+            if extruder is not None and getattr(extruder, "extruder_stepper", None) is not None:
+                rd, spr = extruder.extruder_stepper.stepper.get_rotation_distance()
+                result["E"] = (float(rd), int(spr))
+        except Exception as e:
+            self.error("Failed reading rotation distances: %s" % e)
+        return result
+
+    def set_extruder_rotation_distance(self, distance):
+        """Set active extruder rotation_distance at runtime via SET_EXTRUDER_ROTATION_DISTANCE."""
+        distance = max(1.0, min(100.0, float(distance)))
+        extruder_name = "extruder"
+        toolhead = self.printer.lookup_object("toolhead", None)
+        if toolhead is not None and hasattr(toolhead, "get_extruder"):
+            extruder = toolhead.get_extruder()
+            if extruder is not None and hasattr(extruder, "get_name"):
+                extruder_name = extruder.get_name()
+        self._safe_send_gcode(
+            "SET_EXTRUDER_ROTATION_DISTANCE EXTRUDER=%s DISTANCE=%.3f"
+            % (extruder_name, distance)
+        )
 
     def setZOffset(self, offset):
         self.sendGCode('SET_GCODE_OFFSET Z={} MOVE=1'.format(str(offset)))

@@ -211,6 +211,9 @@ class E3v3seDisplay:
     select_misc = select_t()
     select_icon_finder = select_t()
     select_print_preview = select_t()
+    select_max_speed = select_t()
+    select_max_accel = select_t()
+    select_step = select_t()
 
     index_file = MROWS
     index_prepare = MROWS
@@ -524,9 +527,26 @@ class E3v3seDisplay:
 
     MOTION_CASE_RATE = 1
     MOTION_CASE_ACCEL = 2
-    MOTION_CASE_JERK = MOTION_CASE_ACCEL + 0
-    MOTION_CASE_STEPS = MOTION_CASE_JERK + 1
+    MOTION_CASE_JERK = 3
+    MOTION_CASE_STEPS = 4
     MOTION_CASE_TOTAL = MOTION_CASE_STEPS
+
+    MAXSPEED_CASE_XY = 1
+    MAXSPEED_CASE_Z = 2
+    MAXSPEED_CASE_E = 3
+    MAXSPEED_CASE_TOTAL = 3
+
+    MAXACCEL_CASE_XY = 1
+    MAXACCEL_CASE_Z = 2
+    MAXACCEL_CASE_E = 3
+    MAXACCEL_CASE_MCR = 4
+    MAXACCEL_CASE_TOTAL = 4
+
+    STEP_CASE_X = 1
+    STEP_CASE_Y = 2
+    STEP_CASE_Z = 3
+    STEP_CASE_E = 4
+    STEP_CASE_TOTAL = 4
 
     PREPARE_CASE_MOVE = 1
     PREPARE_CASE_DISA = 2
@@ -544,23 +564,23 @@ class E3v3seDisplay:
     CONTROL_CASE_TOTAL = 3
 
     TUNE_CASE_SPEED = 1
-    TUNE_CASE_TEMP = TUNE_CASE_SPEED + 1
-    TUNE_CASE_BED = TUNE_CASE_TEMP + 1
-    TUNE_CASE_FAN = TUNE_CASE_BED + 0
-    TUNE_CASE_ZOFF = TUNE_CASE_FAN + 1
+    TUNE_CASE_TEMP = 2
+    TUNE_CASE_BED = 3
+    TUNE_CASE_FAN = 4
+    TUNE_CASE_ZOFF = 5
     TUNE_CASE_TOTAL = TUNE_CASE_ZOFF
 
-    TEMP_CASE_TEMP = 0 + 1
-    TEMP_CASE_BED = TEMP_CASE_TEMP + 1
-    TEMP_CASE_FAN = TEMP_CASE_BED + 0
-    TEMP_CASE_PLA = TEMP_CASE_FAN + 1
-    TEMP_CASE_TPU = TEMP_CASE_PLA + 1
+    TEMP_CASE_TEMP = 1
+    TEMP_CASE_BED = 2
+    TEMP_CASE_FAN = 3
+    TEMP_CASE_PLA = 4
+    TEMP_CASE_TPU = 5
     TEMP_CASE_TOTAL = TEMP_CASE_TPU
 
-    PREHEAT_CASE_TEMP = 0 + 1
-    PREHEAT_CASE_BED = PREHEAT_CASE_TEMP + 1
-    PREHEAT_CASE_FAN = PREHEAT_CASE_BED + 0
-    PREHEAT_CASE_SAVE = PREHEAT_CASE_FAN + 1
+    PREHEAT_CASE_TEMP = 1
+    PREHEAT_CASE_BED = 2
+    PREHEAT_CASE_FAN = 3
+    PREHEAT_CASE_SAVE = 4
     PREHEAT_CASE_TOTAL = PREHEAT_CASE_SAVE
 
     def __init__(self, config):
@@ -1243,6 +1263,12 @@ class E3v3seDisplay:
                 self.Draw_Control_Menu()
             elif self.popup_caller == self.Tune:
                 self.Draw_Tune_Menu()
+            elif self.popup_caller == self.MaxSpeed:
+                self.Draw_MaxSpeed_Menu()
+            elif self.popup_caller == self.MaxAcceleration:
+                self.Draw_MaxAccel_Menu()
+            elif self.popup_caller == self.Step:
+                self.Draw_Step_Menu()
             elif self.popup_caller == self.PrintProcess:
                 self.Goto_PrintProcess()
             else:
@@ -1337,18 +1363,66 @@ class E3v3seDisplay:
                 self.Goto_PrintProcess()
             elif self.select_tune.now == self.TUNE_CASE_SPEED:  # Print speed
                 self.checkkey = self.PrintSpeed
-                self.pd.HMI_ValueStruct.print_speed = self.pd.feedrate_percentage
+                self.pd.HMI_ValueStruct.print_speed = int(self.pd.feedrate_percentage)
                 self.lcd.draw_int_value(
                     True,
                     True,
                     0,
                     self.lcd.font_8x8,
-                    self.color_white,
+                    self.color_yellow,
                     self.color_background_black,
                     3,
                     200,
                     self.MBASE(self.TUNE_CASE_SPEED + self.MROWS - self.index_tune) - 8,
-                    self.pd.feedrate_percentage,
+                    int(self.pd.HMI_ValueStruct.print_speed),
+                )
+                self.EncoderRateLimit = False
+            elif self.select_tune.now == self.TUNE_CASE_TEMP:  # Nozzle temperature
+                self.checkkey = self.ETemp
+                self.pd.HMI_ValueStruct.E_Temp = self.pd.thermalManager["temp_hotend"][0]["target"]
+                self.lcd.draw_int_value(
+                    True,
+                    True,
+                    0,
+                    self.lcd.font_8x8,
+                    self.color_yellow,
+                    self.color_background_black,
+                    3,
+                    200,
+                    self.MBASE(self.TUNE_CASE_TEMP + self.MROWS - self.index_tune) - 8,
+                    self.pd.HMI_ValueStruct.E_Temp,
+                )
+                self.EncoderRateLimit = False
+            elif self.select_tune.now == self.TUNE_CASE_BED:  # Bed temperature
+                self.checkkey = self.BedTemp
+                self.pd.HMI_ValueStruct.Bed_Temp = self.pd.thermalManager["temp_bed"]["target"]
+                self.lcd.draw_int_value(
+                    True,
+                    True,
+                    0,
+                    self.lcd.font_8x8,
+                    self.color_yellow,
+                    self.color_background_black,
+                    3,
+                    200,
+                    self.MBASE(self.TUNE_CASE_BED + self.MROWS - self.index_tune) - 8,
+                    self.pd.HMI_ValueStruct.Bed_Temp,
+                )
+                self.EncoderRateLimit = False
+            elif self.select_tune.now == self.TUNE_CASE_FAN and self.pd.HAS_FAN:  # Fan speed
+                self.checkkey = self.FanSpeed
+                self.pd.HMI_ValueStruct.Fan_speed = int(self.pd.thermalManager["fan_speed"][0])
+                self.lcd.draw_int_value(
+                    True,
+                    True,
+                    0,
+                    self.lcd.font_8x8,
+                    self.color_yellow,
+                    self.color_background_black,
+                    3,
+                    200,
+                    self.MBASE(self.TUNE_CASE_FAN + self.MROWS - self.index_tune) - 8,
+                    self.pd.HMI_ValueStruct.Fan_speed,
                 )
                 self.EncoderRateLimit = False
             elif self.select_tune.now == self.TUNE_CASE_ZOFF:  # z offset
@@ -1356,14 +1430,15 @@ class E3v3seDisplay:
                 self.lcd.draw_signed_float(
                     True,
                     self.lcd.font_8x8,
-                    self.color_white,
+                    self.color_yellow,
                     self.color_background_black,
                     2,
                     3,
                     175,
-                    self.MBASE(self.TUNE_CASE_ZOFF) - 10,
+                    self.MBASE(self.TUNE_CASE_ZOFF + self.MROWS - self.index_tune) - 10,
                     self.pd.HMI_ValueStruct.offset_value,
                 )
+                self.EncoderRateLimit = False
 
     def HMI_PrintSpeed(self):
         encoder_state = self.get_encoder_state()
@@ -1378,18 +1453,36 @@ class E3v3seDisplay:
             self.pd.HMI_ValueStruct.print_speed += 10
         elif encoder_state == self.ENCODER_DIFF_FAST_CCW:
             self.pd.HMI_ValueStruct.print_speed -= 10
-
         elif encoder_state == self.ENCODER_DIFF_ENTER:
             self.checkkey = self.Tune
-            self.encoderRate = True
-            self.pd.set_feedrate(self.pd.HMI_ValueStruct.print_speed)
+            self.EncoderRateLimit = True
+            self.pd.HMI_ValueStruct.print_speed = max(
+                10, min(500, int(self.pd.HMI_ValueStruct.print_speed))
+            )
+            self.lcd.draw_int_value(
+                True,
+                True,
+                0,
+                self.lcd.font_8x8,
+                self.color_white,
+                self.color_background_black,
+                3,
+                200,
+                self.MBASE(self.select_tune.now + self.MROWS - self.index_tune) - 8,
+                self.pd.HMI_ValueStruct.print_speed,
+            )
+            self.pd.set_feedrate(int(self.pd.HMI_ValueStruct.print_speed))
+            return
 
+        self.pd.HMI_ValueStruct.print_speed = max(
+            10, min(500, int(self.pd.HMI_ValueStruct.print_speed))
+        )
         self.lcd.draw_int_value(
             True,
             True,
             0,
             self.lcd.font_8x8,
-            self.color_white,
+            self.color_yellow,
             self.color_background_black,
             3,
             200,
@@ -1834,7 +1927,7 @@ class E3v3seDisplay:
                     self.pd.thermalManager["temp_bed"]["target"],
                 )
                 self.EncoderRateLimit = False
-            elif self.select_temp.now == self.TEMP_CASE_FAN:  # Fan speed
+            elif self.select_temp.now == self.TEMP_CASE_FAN and self.pd.HAS_FAN:  # Fan speed
                 self.checkkey = self.FanSpeed
                 self.pd.HMI_ValueStruct.Fan_speed = self.pd.thermalManager["fan_speed"][
                     0
@@ -1848,7 +1941,7 @@ class E3v3seDisplay:
                     self.color_background_black,
                     3,
                     200,
-                    self.MBASE(3) - 8,
+                    self.MBASE(self.TEMP_CASE_FAN) - 8,
                     self.pd.thermalManager["fan_speed"][0],
                 )
                 self.EncoderRateLimit = False
@@ -2158,7 +2251,7 @@ class E3v3seDisplay:
                     True,
                     0,
                     self.lcd.font_8x8,
-                    self.color_yellow,
+                    self.color_white,
                     self.color_background_black,
                     3,
                     200,
@@ -2174,7 +2267,7 @@ class E3v3seDisplay:
                     True,
                     0,
                     self.lcd.font_8x8,
-                    self.color_yellow,
+                    self.color_white,
                     self.color_background_black,
                     3,
                     200,
@@ -2190,7 +2283,7 @@ class E3v3seDisplay:
                     True,
                     0,
                     self.lcd.font_8x8,
-                    self.color_yellow,
+                    self.color_white,
                     self.color_background_black,
                     3,
                     200,
@@ -2205,14 +2298,14 @@ class E3v3seDisplay:
                     True,
                     0,
                     self.lcd.font_8x8,
-                    self.color_yellow,
+                    self.color_white,
                     self.color_background_black,
                     3,
                     200,
                     self.MBASE(temp_line) - 8,
                     self.pd.HMI_ValueStruct.E_Temp,
                 )
-                # self.pd.setTargetHotend(self.pd.HMI_ValueStruct.E_Temp, 0)
+                self.pd.setExtTemp(self.pd.HMI_ValueStruct.E_Temp)
             return
         elif encoder_state == self.ENCODER_DIFF_CW:
             self.pd.HMI_ValueStruct.E_Temp += 1
@@ -2254,7 +2347,7 @@ class E3v3seDisplay:
         elif self.pd.HMI_ValueStruct.show_mode == -3:
             bed_line = self.PREHEAT_CASE_BED
         else:
-            bed_line = self.TUNE_CASE_TEMP + self.MROWS - self.index_tune
+            bed_line = self.TUNE_CASE_BED + self.MROWS - self.index_tune
 
         if encoder_state == self.ENCODER_DIFF_ENTER:
             self.EncoderRateLimit = True
@@ -2265,7 +2358,7 @@ class E3v3seDisplay:
                     True,
                     0,
                     self.lcd.font_8x8,
-                    self.color_yellow,
+                    self.color_white,
                     self.color_background_black,
                     3,
                     200,
@@ -2281,7 +2374,7 @@ class E3v3seDisplay:
                     True,
                     0,
                     self.lcd.font_8x8,
-                    self.color_yellow,
+                    self.color_white,
                     self.color_background_black,
                     3,
                     200,
@@ -2297,7 +2390,7 @@ class E3v3seDisplay:
                     True,
                     0,
                     self.lcd.font_8x8,
-                    self.color_yellow,
+                    self.color_white,
                     self.color_background_black,
                     3,
                     200,
@@ -2312,14 +2405,14 @@ class E3v3seDisplay:
                     True,
                     0,
                     self.lcd.font_8x8,
-                    self.color_yellow,
+                    self.color_white,
                     self.color_background_black,
                     3,
                     200,
                     self.MBASE(bed_line) - 8,
                     self.pd.HMI_ValueStruct.Bed_Temp,
                 )
-                # self.pd.setTargetHotend(self.pd.HMI_ValueStruct.Bed_Temp, 0)
+                self.pd.setBedTemp(self.pd.HMI_ValueStruct.Bed_Temp)
             return
         elif encoder_state == self.ENCODER_DIFF_CW:
             self.pd.HMI_ValueStruct.Bed_Temp += 1
@@ -2349,7 +2442,73 @@ class E3v3seDisplay:
             self.pd.HMI_ValueStruct.Bed_Temp,
         )
 
-    # ---------------------Todo--------------------------------#
+    # ---------------------Fan Speed & Motion--------------------#
+
+    def HMI_FanSpeed(self):
+        encoder_state = self.get_encoder_state()
+        if encoder_state == self.ENCODER_DIFF_NO:
+            return
+
+        if self.pd.HMI_ValueStruct.show_mode == -1:
+            fan_line = self.TEMP_CASE_FAN
+        elif self.pd.HMI_ValueStruct.show_mode in (-2, -3):
+            fan_line = self.PREHEAT_CASE_FAN
+        else:
+            fan_line = self.TUNE_CASE_FAN + self.MROWS - self.index_tune
+
+        if encoder_state == self.ENCODER_DIFF_ENTER:
+            self.EncoderRateLimit = True
+            fan_val = max(0, min(100, int(self.pd.HMI_ValueStruct.Fan_speed)))
+            self.pd.HMI_ValueStruct.Fan_speed = fan_val
+            self.lcd.draw_int_value(
+                True,
+                True,
+                0,
+                self.lcd.font_8x8,
+                self.color_white,
+                self.color_background_black,
+                3,
+                200,
+                self.MBASE(fan_line) - 8,
+                fan_val,
+            )
+            if self.pd.HMI_ValueStruct.show_mode == -1:
+                self.checkkey = self.TemperatureID
+                self.pd.setFanSpeed(fan_val)
+            elif self.pd.HMI_ValueStruct.show_mode == -2:
+                self.checkkey = self.PLAPreheat
+                self.pd.material_preset[0].fan_speed = fan_val
+            elif self.pd.HMI_ValueStruct.show_mode == -3:
+                self.checkkey = self.TPUPreheat
+                self.pd.material_preset[1].fan_speed = fan_val
+            else:
+                self.checkkey = self.Tune
+                self.pd.setFanSpeed(fan_val)
+            return
+        elif encoder_state == self.ENCODER_DIFF_CW:
+            self.pd.HMI_ValueStruct.Fan_speed += 1
+        elif encoder_state == self.ENCODER_DIFF_CCW:
+            self.pd.HMI_ValueStruct.Fan_speed -= 1
+        elif encoder_state == self.ENCODER_DIFF_FAST_CW:
+            self.pd.HMI_ValueStruct.Fan_speed += 10
+        elif encoder_state == self.ENCODER_DIFF_FAST_CCW:
+            self.pd.HMI_ValueStruct.Fan_speed -= 10
+
+        self.pd.HMI_ValueStruct.Fan_speed = max(
+            0, min(100, int(self.pd.HMI_ValueStruct.Fan_speed))
+        )
+        self.lcd.draw_int_value(
+            True,
+            True,
+            0,
+            self.lcd.font_8x8,
+            self.color_yellow,
+            self.color_background_black,
+            3,
+            200,
+            self.MBASE(fan_line) - 8,
+            self.pd.HMI_ValueStruct.Fan_speed,
+        )
 
     def HMI_Motion(self):
         encoder_state = self.get_encoder_state()
@@ -2367,14 +2526,36 @@ class E3v3seDisplay:
                 self.select_control.set(self.CONTROL_CASE_MOVE)
                 self.index_control = self.MROWS
                 self.Draw_Control_Menu()
-            else:
-                # Max speed, acceleration and steps per mm menu
-                # are not implemented yet. Popup a "feature not
-                # available" window and return to motion menu
-                # when confirm is pressed.
-                self.popup_caller = self.Motion
-                self.checkkey = self.FeatureNotAvailable
-                self.Draw_FeatureNotAvailable_Popup()
+            elif self.select_motion.now == self.MOTION_CASE_RATE:
+                self.checkkey = self.MaxSpeed
+                self.select_max_speed.reset()
+                self.Draw_MaxSpeed_Menu()
+            elif self.select_motion.now == self.MOTION_CASE_ACCEL:
+                self.checkkey = self.MaxAcceleration
+                self.select_max_accel.reset()
+                self.Draw_MaxAccel_Menu()
+            elif self.select_motion.now == self.MOTION_CASE_JERK:
+                self.checkkey = self.MaxJerk_value
+                scv = self.pd.get_motion_limits()["square_corner_velocity"]
+                self.pd.HMI_ValueStruct.Max_Jerk = int(round(scv * 10))
+                self.lcd.draw_float_value(
+                    True,
+                    True,
+                    0,
+                    self.lcd.font_8x8,
+                    self.color_yellow,
+                    self.color_background_black,
+                    2,
+                    1,
+                    192,
+                    self.MBASE(self.MOTION_CASE_JERK) - 8,
+                    self.pd.HMI_ValueStruct.Max_Jerk,
+                )
+                self.EncoderRateLimit = False
+            elif self.select_motion.now == self.MOTION_CASE_STEPS:
+                self.checkkey = self.Step
+                self.select_step.reset()
+                self.Draw_Step_Menu()
 
     def HMI_Zoffset(self):
         encoder_state = self.get_encoder_state()
@@ -2454,11 +2635,100 @@ class E3v3seDisplay:
         encoder_state = self.get_encoder_state()
         if encoder_state == self.ENCODER_DIFF_NO:
             return
+        if encoder_state == self.ENCODER_DIFF_CW or encoder_state == self.ENCODER_DIFF_FAST_CW:
+            if self.select_max_speed.inc(1 + self.MAXSPEED_CASE_TOTAL):
+                self.Move_Highlight(1, self.select_max_speed.now)
+        elif encoder_state == self.ENCODER_DIFF_CCW or encoder_state == self.ENCODER_DIFF_FAST_CCW:
+            if self.select_max_speed.dec():
+                self.Move_Highlight(-1, self.select_max_speed.now)
+        elif encoder_state == self.ENCODER_DIFF_ENTER:
+            row = self.select_max_speed.now
+            if row == 0:
+                self.checkkey = self.Motion
+                self.select_motion.set(self.MOTION_CASE_RATE)
+                self.Draw_Motion_Menu()
+                return
+            limits = self.pd.get_motion_limits()
+            if row == self.MAXSPEED_CASE_XY:
+                val = int(round(limits["max_velocity"]))
+            elif row == self.MAXSPEED_CASE_Z:
+                val = int(round(limits["max_z_velocity"]))
+            else:
+                val = int(round(limits["max_e_velocity"]))
+            self.pd.HMI_flag.feedspeed_axis = row
+            self.pd.HMI_ValueStruct.Max_Feedspeed = max(1, val)
+            self.checkkey = self.MaxSpeed_value
+            self.lcd.draw_int_value(
+                True,
+                True,
+                0,
+                self.lcd.font_8x8,
+                self.color_yellow,
+                self.color_background_black,
+                4,
+                192,
+                self.MBASE(row) - 8,
+                self.pd.HMI_ValueStruct.Max_Feedspeed,
+            )
+            self.EncoderRateLimit = False
 
     def HMI_MaxAcceleration(self):
         encoder_state = self.get_encoder_state()
         if encoder_state == self.ENCODER_DIFF_NO:
             return
+        if encoder_state == self.ENCODER_DIFF_CW or encoder_state == self.ENCODER_DIFF_FAST_CW:
+            if self.select_max_accel.inc(1 + self.MAXACCEL_CASE_TOTAL):
+                self.Move_Highlight(1, self.select_max_accel.now)
+        elif encoder_state == self.ENCODER_DIFF_CCW or encoder_state == self.ENCODER_DIFF_FAST_CCW:
+            if self.select_max_accel.dec():
+                self.Move_Highlight(-1, self.select_max_accel.now)
+        elif encoder_state == self.ENCODER_DIFF_ENTER:
+            row = self.select_max_accel.now
+            if row == 0:
+                self.checkkey = self.Motion
+                self.select_motion.set(self.MOTION_CASE_ACCEL)
+                self.Draw_Motion_Menu()
+                return
+            limits = self.pd.get_motion_limits()
+            self.pd.HMI_flag.acc_axis = row
+            self.checkkey = self.MaxAcceleration_value
+            if row == self.MAXACCEL_CASE_MCR:
+                val = int(round(limits["minimum_cruise_ratio"] * 100))
+                self.pd.HMI_ValueStruct.Max_Acceleration = max(0, min(95, val))
+                self.lcd.draw_float_value(
+                    True,
+                    True,
+                    0,
+                    self.lcd.font_8x8,
+                    self.color_yellow,
+                    self.color_background_black,
+                    1,
+                    2,
+                    192,
+                    self.MBASE(row) - 8,
+                    self.pd.HMI_ValueStruct.Max_Acceleration,
+                )
+            else:
+                if row == self.MAXACCEL_CASE_XY:
+                    val = int(round(limits["max_accel"]))
+                elif row == self.MAXACCEL_CASE_Z:
+                    val = int(round(limits["max_z_accel"]))
+                else:
+                    val = int(round(limits["max_e_accel"]))
+                self.pd.HMI_ValueStruct.Max_Acceleration = max(10, val)
+                self.lcd.draw_int_value(
+                    True,
+                    True,
+                    0,
+                    self.lcd.font_8x8,
+                    self.color_yellow,
+                    self.color_background_black,
+                    5,
+                    184,
+                    self.MBASE(row) - 8,
+                    self.pd.HMI_ValueStruct.Max_Acceleration,
+                )
+            self.EncoderRateLimit = False
 
     def HMI_MaxJerk(self):
         encoder_state = self.get_encoder_state()
@@ -2469,26 +2739,324 @@ class E3v3seDisplay:
         encoder_state = self.get_encoder_state()
         if encoder_state == self.ENCODER_DIFF_NO:
             return
+        if encoder_state == self.ENCODER_DIFF_CW or encoder_state == self.ENCODER_DIFF_FAST_CW:
+            if self.select_step.inc(1 + self.STEP_CASE_TOTAL):
+                self.Move_Highlight(1, self.select_step.now)
+        elif encoder_state == self.ENCODER_DIFF_CCW or encoder_state == self.ENCODER_DIFF_FAST_CCW:
+            if self.select_step.dec():
+                self.Move_Highlight(-1, self.select_step.now)
+        elif encoder_state == self.ENCODER_DIFF_ENTER:
+            row = self.select_step.now
+            if row == 0:
+                self.checkkey = self.Motion
+                self.select_motion.set(self.MOTION_CASE_STEPS)
+                self.Draw_Motion_Menu()
+                return
+            rot = self.pd.get_rotation_distances()
+            if row in (self.STEP_CASE_X, self.STEP_CASE_Y, self.STEP_CASE_Z):
+                axis = {
+                    self.STEP_CASE_X: "X",
+                    self.STEP_CASE_Y: "Y",
+                    self.STEP_CASE_Z: "Z",
+                }[row]
+                rd, spr = rot[axis]
+                steps_per_mm = (spr / rd) if rd > 0 else 0.0
+                self.show_popup(
+                    "%s: %.3fmm (%.1f steps/mm). Edit rotation_distance in printer.cfg"
+                    % (axis, rd, steps_per_mm)
+                )
+                return
+            if row == self.STEP_CASE_E:
+                rd, _ = rot["E"]
+                if rd <= 0:
+                    self.show_popup("Extruder rotation_distance unavailable")
+                    return
+                self.pd.HMI_flag.step_axis = row
+                self.pd.HMI_ValueStruct.Max_Step = max(1000, min(100000, int(round(rd * 1000))))
+                self.checkkey = self.Step_value
+                self.lcd.draw_float_value(
+                    True,
+                    True,
+                    0,
+                    self.lcd.font_8x8,
+                    self.color_yellow,
+                    self.color_background_black,
+                    3,
+                    3,
+                    168,
+                    self.MBASE(row) - 8,
+                    self.pd.HMI_ValueStruct.Max_Step,
+                )
+                self.EncoderRateLimit = False
 
     def HMI_MaxFeedspeedXYZE(self):
         encoder_state = self.get_encoder_state()
         if encoder_state == self.ENCODER_DIFF_NO:
             return
 
+        row = self.select_max_speed.now
+        limits = self.pd.get_motion_limits()
+        if row == self.MAXSPEED_CASE_XY:
+            step, fast, min_v, max_v = 5, 25, 10, 1000
+        elif row == self.MAXSPEED_CASE_Z:
+            step, fast, min_v, max_v = 1, 5, 1, max(1, int(limits["max_velocity"]))
+        else:
+            step, fast, min_v, max_v = 1, 10, 1, 300
+
+        if encoder_state == self.ENCODER_DIFF_ENTER:
+            self.EncoderRateLimit = True
+            val = max(min_v, min(max_v, int(self.pd.HMI_ValueStruct.Max_Feedspeed)))
+            self.pd.HMI_ValueStruct.Max_Feedspeed = val
+            self.checkkey = self.MaxSpeed
+            if row == self.MAXSPEED_CASE_XY:
+                prev_z = limits["max_z_velocity"]
+                self.pd.set_max_velocity(val)
+                if prev_z > val:
+                    self.Draw_MaxSpeed_Menu()
+                    return
+            elif row == self.MAXSPEED_CASE_Z:
+                self.pd.set_max_z_velocity(val)
+            else:
+                self.pd.set_max_e_velocity(val)
+            self.lcd.draw_int_value(
+                True,
+                True,
+                0,
+                self.lcd.font_8x8,
+                self.color_white,
+                self.color_background_black,
+                4,
+                192,
+                self.MBASE(row) - 8,
+                val,
+            )
+            return
+        elif encoder_state == self.ENCODER_DIFF_CW:
+            self.pd.HMI_ValueStruct.Max_Feedspeed += step
+        elif encoder_state == self.ENCODER_DIFF_CCW:
+            self.pd.HMI_ValueStruct.Max_Feedspeed -= step
+        elif encoder_state == self.ENCODER_DIFF_FAST_CW:
+            self.pd.HMI_ValueStruct.Max_Feedspeed += fast
+        elif encoder_state == self.ENCODER_DIFF_FAST_CCW:
+            self.pd.HMI_ValueStruct.Max_Feedspeed -= fast
+
+        self.pd.HMI_ValueStruct.Max_Feedspeed = max(
+            min_v, min(max_v, int(self.pd.HMI_ValueStruct.Max_Feedspeed))
+        )
+        self.lcd.draw_int_value(
+            True,
+            True,
+            0,
+            self.lcd.font_8x8,
+            self.color_yellow,
+            self.color_background_black,
+            4,
+            192,
+            self.MBASE(row) - 8,
+            self.pd.HMI_ValueStruct.Max_Feedspeed,
+        )
+
     def HMI_MaxAccelerationXYZE(self):
         encoder_state = self.get_encoder_state()
         if encoder_state == self.ENCODER_DIFF_NO:
             return
+
+        row = self.select_max_accel.now
+        limits = self.pd.get_motion_limits()
+        if row == self.MAXACCEL_CASE_XY:
+            step, fast, min_v, max_v = 50, 250, 100, 20000
+        elif row == self.MAXACCEL_CASE_Z:
+            step, fast, min_v, max_v = 10, 50, 10, min(5000, max(10, int(limits["max_accel"])))
+        elif row == self.MAXACCEL_CASE_E:
+            step, fast, min_v, max_v = 50, 250, 100, 10000
+        else:
+            step, fast, min_v, max_v = 5, 10, 0, 95
+
+        if encoder_state == self.ENCODER_DIFF_ENTER:
+            self.EncoderRateLimit = True
+            val = max(min_v, min(max_v, int(self.pd.HMI_ValueStruct.Max_Acceleration)))
+            self.pd.HMI_ValueStruct.Max_Acceleration = val
+            self.checkkey = self.MaxAcceleration
+            if row == self.MAXACCEL_CASE_MCR:
+                self.pd.set_minimum_cruise_ratio(val / 100.0)
+                self.lcd.draw_float_value(
+                    True,
+                    True,
+                    0,
+                    self.lcd.font_8x8,
+                    self.color_white,
+                    self.color_background_black,
+                    1,
+                    2,
+                    192,
+                    self.MBASE(row) - 8,
+                    val,
+                )
+                return
+            if row == self.MAXACCEL_CASE_XY:
+                prev_z = limits["max_z_accel"]
+                self.pd.set_max_accel(val)
+                if prev_z > val:
+                    self.Draw_MaxAccel_Menu()
+                    return
+            elif row == self.MAXACCEL_CASE_Z:
+                self.pd.set_max_z_accel(val)
+            else:
+                self.pd.set_max_e_accel(val)
+            self.lcd.draw_int_value(
+                True,
+                True,
+                0,
+                self.lcd.font_8x8,
+                self.color_white,
+                self.color_background_black,
+                5,
+                184,
+                self.MBASE(row) - 8,
+                val,
+            )
+            return
+        elif encoder_state == self.ENCODER_DIFF_CW:
+            self.pd.HMI_ValueStruct.Max_Acceleration += step
+        elif encoder_state == self.ENCODER_DIFF_CCW:
+            self.pd.HMI_ValueStruct.Max_Acceleration -= step
+        elif encoder_state == self.ENCODER_DIFF_FAST_CW:
+            self.pd.HMI_ValueStruct.Max_Acceleration += fast
+        elif encoder_state == self.ENCODER_DIFF_FAST_CCW:
+            self.pd.HMI_ValueStruct.Max_Acceleration -= fast
+
+        self.pd.HMI_ValueStruct.Max_Acceleration = max(
+            min_v, min(max_v, int(self.pd.HMI_ValueStruct.Max_Acceleration))
+        )
+        if row == self.MAXACCEL_CASE_MCR:
+            self.lcd.draw_float_value(
+                True,
+                True,
+                0,
+                self.lcd.font_8x8,
+                self.color_yellow,
+                self.color_background_black,
+                1,
+                2,
+                192,
+                self.MBASE(row) - 8,
+                self.pd.HMI_ValueStruct.Max_Acceleration,
+            )
+        else:
+            self.lcd.draw_int_value(
+                True,
+                True,
+                0,
+                self.lcd.font_8x8,
+                self.color_yellow,
+                self.color_background_black,
+                5,
+                184,
+                self.MBASE(row) - 8,
+                self.pd.HMI_ValueStruct.Max_Acceleration,
+            )
 
     def HMI_MaxJerkXYZE(self):
         encoder_state = self.get_encoder_state()
         if encoder_state == self.ENCODER_DIFF_NO:
             return
 
+        if encoder_state == self.ENCODER_DIFF_ENTER:
+            self.EncoderRateLimit = True
+            val = max(5, min(500, int(self.pd.HMI_ValueStruct.Max_Jerk)))
+            self.pd.HMI_ValueStruct.Max_Jerk = val
+            self.checkkey = self.Motion
+            self.pd.set_square_corner_velocity(val / 10.0)
+            self.lcd.draw_float_value(
+                True,
+                True,
+                0,
+                self.lcd.font_8x8,
+                self.color_white,
+                self.color_background_black,
+                2,
+                1,
+                192,
+                self.MBASE(self.MOTION_CASE_JERK) - 8,
+                val,
+            )
+            return
+        elif encoder_state == self.ENCODER_DIFF_CW:
+            self.pd.HMI_ValueStruct.Max_Jerk += 5
+        elif encoder_state == self.ENCODER_DIFF_CCW:
+            self.pd.HMI_ValueStruct.Max_Jerk -= 5
+        elif encoder_state == self.ENCODER_DIFF_FAST_CW:
+            self.pd.HMI_ValueStruct.Max_Jerk += 10
+        elif encoder_state == self.ENCODER_DIFF_FAST_CCW:
+            self.pd.HMI_ValueStruct.Max_Jerk -= 10
+
+        self.pd.HMI_ValueStruct.Max_Jerk = max(
+            5, min(500, int(self.pd.HMI_ValueStruct.Max_Jerk))
+        )
+        self.lcd.draw_float_value(
+            True,
+            True,
+            0,
+            self.lcd.font_8x8,
+            self.color_yellow,
+            self.color_background_black,
+            2,
+            1,
+            192,
+            self.MBASE(self.MOTION_CASE_JERK) - 8,
+            self.pd.HMI_ValueStruct.Max_Jerk,
+        )
+
     def HMI_StepXYZE(self):
         encoder_state = self.get_encoder_state()
         if encoder_state == self.ENCODER_DIFF_NO:
             return
+
+        if encoder_state == self.ENCODER_DIFF_ENTER:
+            self.EncoderRateLimit = True
+            val = max(1000, min(100000, int(self.pd.HMI_ValueStruct.Max_Step)))
+            self.pd.HMI_ValueStruct.Max_Step = val
+            self.checkkey = self.Step
+            self.pd.set_extruder_rotation_distance(val / 1000.0)
+            self.lcd.draw_float_value(
+                True,
+                True,
+                0,
+                self.lcd.font_8x8,
+                self.color_white,
+                self.color_background_black,
+                3,
+                3,
+                168,
+                self.MBASE(self.STEP_CASE_E) - 8,
+                val,
+            )
+            return
+        elif encoder_state == self.ENCODER_DIFF_CW:
+            self.pd.HMI_ValueStruct.Max_Step += 10
+        elif encoder_state == self.ENCODER_DIFF_CCW:
+            self.pd.HMI_ValueStruct.Max_Step -= 10
+        elif encoder_state == self.ENCODER_DIFF_FAST_CW:
+            self.pd.HMI_ValueStruct.Max_Step += 100
+        elif encoder_state == self.ENCODER_DIFF_FAST_CCW:
+            self.pd.HMI_ValueStruct.Max_Step -= 100
+
+        self.pd.HMI_ValueStruct.Max_Step = max(
+            1000, min(100000, int(self.pd.HMI_ValueStruct.Max_Step))
+        )
+        self.lcd.draw_float_value(
+            True,
+            True,
+            0,
+            self.lcd.font_8x8,
+            self.color_yellow,
+            self.color_background_black,
+            3,
+            3,
+            168,
+            self.MBASE(self.STEP_CASE_E) - 8,
+            self.pd.HMI_ValueStruct.Max_Step,
+        )
 
 
     # --------------------------------------------------------------#
@@ -3277,6 +3845,20 @@ class E3v3seDisplay:
         )
         self.Draw_Status_Area()
 
+    def Draw_Header_Text(self, text):
+        self.Clear_Title_Bar()
+        self.lcd.draw_string_centered(
+            False,
+            self.lcd.font_8x16,
+            self.color_white,
+            self.color_background_grey,
+            8,
+            16,
+            self.lcd.screen_width / 2,
+            self.HEADER_HEIGHT / 2,
+            text[:28],
+        )
+
     def Draw_Tune_Menu(self):
         self.Clear_Main_Window()
         # Draw "Tune" on header
@@ -3287,32 +3869,6 @@ class E3v3seDisplay:
             self.HEADER_HEIGHT,
             1,
         )
-        self.lcd.move_screen_area(1, 94, 2, 126, 12, 14, 9)
-        self.lcd.move_screen_area(
-            1, 1, 179, 92, 190, self.LBLX, self.MBASE(self.TUNE_CASE_SPEED)
-        )  # Print speed
-        if self.pd.HAS_HOTEND:
-            self.lcd.move_screen_area(
-                1, 197, 104, 238, 114, self.LBLX, self.MBASE(self.TUNE_CASE_TEMP)
-            )  # Hotend...
-            self.lcd.move_screen_area(
-                1, 1, 89, 83, 101, self.LBLX + 44, self.MBASE(self.TUNE_CASE_TEMP)
-            )  # Temperature
-        if self.pd.HAS_HEATED_BED:
-            self.lcd.move_screen_area(
-                1, 240, 104, 264, 114, self.LBLX, self.MBASE(self.TUNE_CASE_BED)
-            )  # Bed...
-            self.lcd.move_screen_area(
-                1, 1, 89, 83, 101, self.LBLX + 27, self.MBASE(self.TUNE_CASE_BED)
-            )  # ...Temperature
-        if self.pd.HAS_FAN:
-            self.lcd.move_screen_area(
-                1, 0, 119, 64, 132, self.LBLX, self.MBASE(self.TUNE_CASE_FAN)
-            )  # Fan speed
-        if self.pd.HAS_ZOFFSET_ITEM:
-            self.lcd.move_screen_area(
-                1, 93, 179, 141, 189, self.LBLX, self.MBASE(self.TUNE_CASE_ZOFF)
-            )  # Z-offset
         self.Draw_Back_First(self.select_tune.now == 0)
         if self.select_tune.now:
             self.Draw_Menu_Cursor(self.select_tune.now)
@@ -3330,7 +3886,7 @@ class E3v3seDisplay:
             3,
             200,
             self.MBASE(self.TUNE_CASE_SPEED) - 8,
-            self.pd.feedrate_percentage,
+            int(self.pd.feedrate_percentage),
         )
 
         if self.pd.HAS_HOTEND:
@@ -3400,6 +3956,7 @@ class E3v3seDisplay:
                 self.MBASE(self.TUNE_CASE_ZOFF) - 10,
                 self.pd.BABY_Z_VAR * 100,
             )
+        self.Draw_Status_Area()
 
     def Draw_Temperature_Menu(self):
         self.Clear_Main_Window()
@@ -3417,10 +3974,7 @@ class E3v3seDisplay:
             self.Draw_Menu_Cursor(self.select_temp.now)
 
         # Draw icons and lines
-        i = 0
         if self.pd.HAS_HOTEND:
-            i += 1
-            # self.Draw_Menu_Line( self.TEMP_CASE_TEMP, self.icon_SetEndTemp, "Nozzle Temperature")
             self.Draw_Menu_Line_With_Only_Icons(
                 self.TEMP_CASE_TEMP,
                 self.icon_SetEndTemp,
@@ -3435,14 +3989,12 @@ class E3v3seDisplay:
                 self.color_background_black,
                 3,
                 200,
-                self.MBASE(i) - 8,
+                self.MBASE(self.TEMP_CASE_TEMP) - 8,
                 self.pd.thermalManager["temp_hotend"][0]["target"],
             )
         if self.pd.HAS_HEATED_BED:
-            i += 1
-            # self.Draw_Menu_Line( (self.TEMP_CASE_BED), self.icon_SetEndTemp, "Bed Temperature")
             self.Draw_Menu_Line_With_Only_Icons(
-                self.TEMP_CASE_BED, self.icon_SetEndTemp, self.icon_TEXT_bed_temperature
+                self.TEMP_CASE_BED, self.icon_SetBedTemp, self.icon_TEXT_bed_temperature
             )
             self.lcd.draw_int_value(
                 True,
@@ -3453,15 +4005,14 @@ class E3v3seDisplay:
                 self.color_background_black,
                 3,
                 200,
-                self.MBASE(i) - 8,
+                self.MBASE(self.TEMP_CASE_BED) - 8,
                 self.pd.thermalManager["temp_bed"]["target"],
             )
         if self.pd.HAS_FAN:
-            i += 1
             self.Draw_Menu_Line_With_Only_Icons(
-                (self.TEMP_CASE_FAN),
-                self.icon_SetEndTemp,
-                self.icon_TEXT_nozzle_temperature,
+                self.TEMP_CASE_FAN,
+                self.icon_FanSpeed,
+                self.icon_TEXT_fan_speed,
             )
             self.lcd.draw_int_value(
                 True,
@@ -3472,25 +4023,24 @@ class E3v3seDisplay:
                 self.color_background_black,
                 3,
                 200,
-                self.MBASE(i) - 8,
+                self.MBASE(self.TEMP_CASE_FAN) - 8,
                 self.pd.thermalManager["fan_speed"][0],
             )
         if self.pd.HAS_HOTEND:
             # PLA/TPU items have submenus
-            i += 1
             self.Draw_Menu_Line_With_Only_Icons(
                 self.TEMP_CASE_PLA,
-                self.icon_SetEndTemp,
+                self.icon_SetPLAPreheat,
                 self.icon_TEXT_preheat_pla_settings,
             )
-            self.Draw_More_Icon(i)
-            i += 1
+            self.Draw_More_Icon(self.TEMP_CASE_PLA)
             self.Draw_Menu_Line_With_Only_Icons(
                 self.TEMP_CASE_TPU,
-                self.icon_SetEndTemp,
+                self.icon_SetTPUPreheat,
                 self.icon_TEXT_preheat_tpu_settings,
             )
-            self.Draw_More_Icon(i)
+            self.Draw_More_Icon(self.TEMP_CASE_TPU)
+        self.Draw_Status_Area()
 
     def Draw_Motion_Menu(self):
         self.Clear_Main_Window()
@@ -3502,10 +4052,6 @@ class E3v3seDisplay:
             self.HEADER_HEIGHT,
             1,
         )
-        self.draw_max_en(self.MBASE(self.MOTION_CASE_RATE))
-        self.draw_speed_en(27, self.MBASE(self.MOTION_CASE_RATE))  # "Max Speed"
-        self.draw_max_accel_en(self.MBASE(self.MOTION_CASE_ACCEL))  # "Max Acceleration"
-        self.draw_steps_per_mm(self.MBASE(self.MOTION_CASE_STEPS))  # "Steps-per-mm"
 
         self.Draw_Back_First(self.select_motion.now == 0)
         if self.select_motion.now:
@@ -3523,10 +4069,183 @@ class E3v3seDisplay:
         )
         self.Draw_More_Icon(self.MOTION_CASE_ACCEL)
 
+        scv = self.pd.get_motion_limits()["square_corner_velocity"]
+        self.Draw_Menu_Line_With_Only_Icons(
+            self.MOTION_CASE_JERK, self.icon_MaxJerk, self.icon_TEXT_max_corner
+        )
+        self.lcd.draw_float_value(
+            True,
+            True,
+            0,
+            self.lcd.font_8x8,
+            self.color_white,
+            self.color_background_black,
+            2,
+            1,
+            192,
+            self.MBASE(self.MOTION_CASE_JERK) - 8,
+            int(round(scv * 10)),
+        )
+
         self.Draw_Menu_Line_With_Only_Icons(
             self.MOTION_CASE_STEPS, self.icon_Step, self.icon_TEXT_steps_per_mm
         )
         self.Draw_More_Icon(self.MOTION_CASE_STEPS)
+        self.Draw_Status_Area()
+
+    def Draw_MaxSpeed_Menu(self):
+        self.Clear_Main_Window()
+        self.lcd.draw_icon(
+            False,
+            self.selected_language,
+            self.icon_TEXT_header_max_speed,
+            self.HEADER_HEIGHT,
+            1,
+        )
+        self.Draw_Back_First(self.select_max_speed.now == 0)
+        if self.select_max_speed.now:
+            self.Draw_Menu_Cursor(self.select_max_speed.now)
+
+        limits = self.pd.get_motion_limits()
+        self.Draw_Menu_Line(self.MAXSPEED_CASE_XY, self.icon_MaxSpeed, "XY Speed")
+        self.lcd.draw_int_value(
+            True,
+            True,
+            0,
+            self.lcd.font_8x8,
+            self.color_white,
+            self.color_background_black,
+            4,
+            192,
+            self.MBASE(self.MAXSPEED_CASE_XY) - 8,
+            max(0, int(round(limits["max_velocity"]))),
+        )
+
+        self.Draw_Menu_Line(self.MAXSPEED_CASE_Z, self.icon_MaxSpeedZ, "Z Speed")
+        self.lcd.draw_int_value(
+            True,
+            True,
+            0,
+            self.lcd.font_8x8,
+            self.color_white,
+            self.color_background_black,
+            4,
+            192,
+            self.MBASE(self.MAXSPEED_CASE_Z) - 8,
+            max(0, int(round(limits["max_z_velocity"]))),
+        )
+
+        self.Draw_Menu_Line(self.MAXSPEED_CASE_E, self.icon_MaxSpeedE, "E Speed")
+        self.lcd.draw_int_value(
+            True,
+            True,
+            0,
+            self.lcd.font_8x8,
+            self.color_white,
+            self.color_background_black,
+            4,
+            192,
+            self.MBASE(self.MAXSPEED_CASE_E) - 8,
+            max(0, int(round(limits["max_e_velocity"]))),
+        )
+        self.Draw_Status_Area()
+
+    def Draw_MaxAccel_Menu(self):
+        self.Clear_Main_Window()
+        self.Draw_Header_Text("Max Acceleration")
+        self.Draw_Back_First(self.select_max_accel.now == 0)
+        if self.select_max_accel.now:
+            self.Draw_Menu_Cursor(self.select_max_accel.now)
+
+        limits = self.pd.get_motion_limits()
+        self.Draw_Menu_Line(self.MAXACCEL_CASE_XY, self.icon_MaxAccelerated, "XY Accel")
+        self.lcd.draw_int_value(
+            True,
+            True,
+            0,
+            self.lcd.font_8x8,
+            self.color_white,
+            self.color_background_black,
+            5,
+            184,
+            self.MBASE(self.MAXACCEL_CASE_XY) - 8,
+            max(0, int(round(limits["max_accel"]))),
+        )
+
+        self.Draw_Menu_Line(self.MAXACCEL_CASE_Z, self.icon_MaxAccZ, "Z Accel")
+        self.lcd.draw_int_value(
+            True,
+            True,
+            0,
+            self.lcd.font_8x8,
+            self.color_white,
+            self.color_background_black,
+            5,
+            184,
+            self.MBASE(self.MAXACCEL_CASE_Z) - 8,
+            max(0, int(round(limits["max_z_accel"]))),
+        )
+
+        self.Draw_Menu_Line(self.MAXACCEL_CASE_E, self.icon_MaxAccE, "E Accel")
+        self.lcd.draw_int_value(
+            True,
+            True,
+            0,
+            self.lcd.font_8x8,
+            self.color_white,
+            self.color_background_black,
+            5,
+            184,
+            self.MBASE(self.MAXACCEL_CASE_E) - 8,
+            max(0, int(round(limits["max_e_accel"]))),
+        )
+
+        self.Draw_Menu_Line(self.MAXACCEL_CASE_MCR, self.icon_Setspeed, "Min Cruise")
+        self.lcd.draw_float_value(
+            True,
+            True,
+            0,
+            self.lcd.font_8x8,
+            self.color_white,
+            self.color_background_black,
+            1,
+            2,
+            192,
+            self.MBASE(self.MAXACCEL_CASE_MCR) - 8,
+            max(0, int(round(limits["minimum_cruise_ratio"] * 100))),
+        )
+        self.Draw_Status_Area()
+
+    def Draw_Step_Menu(self):
+        self.Clear_Main_Window()
+        self.Draw_Header_Text("Rotation Distance")
+        self.Draw_Back_First(self.select_step.now == 0)
+        if self.select_step.now:
+            self.Draw_Menu_Cursor(self.select_step.now)
+
+        rot = self.pd.get_rotation_distances()
+        rows = [
+            (self.STEP_CASE_X, self.icon_StepX, "X Rot.Dist", rot["X"][0]),
+            (self.STEP_CASE_Y, self.icon_StepY, "Y Rot.Dist", rot["Y"][0]),
+            (self.STEP_CASE_Z, self.icon_StepZ, "Z Rot.Dist", rot["Z"][0]),
+            (self.STEP_CASE_E, self.icon_StepE, "E Rot.Dist", rot["E"][0]),
+        ]
+        for row, icon, label, rd in rows:
+            self.Draw_Menu_Line(row, icon, label)
+            self.lcd.draw_float_value(
+                True,
+                True,
+                0,
+                self.lcd.font_8x8,
+                self.color_white,
+                self.color_background_black,
+                3,
+                3,
+                168,
+                self.MBASE(row) - 8,
+                max(0, int(round(rd * 1000))),
+            )
+        self.Draw_Status_Area()
 
     def Draw_Move_Menu(self):
         """
@@ -4524,8 +5243,8 @@ class E3v3seDisplay:
             self.HMI_Zoffset()
         elif self.checkkey == self.BedTemp:
             self.HMI_BedTemp()
-        # elif self.checkkey == self.FanSpeed:
-        #     self.HMI_FanSpeed()
+        elif self.checkkey == self.FanSpeed:
+            self.HMI_FanSpeed()
         elif self.checkkey == self.PrintSpeed:
             self.HMI_PrintSpeed()
         elif self.checkkey == self.MaxSpeed_value:
