@@ -143,8 +143,9 @@ class TJC3224_LCD:
         # Reset the data frame to the head sequence for the next transmission
         self.data_frame = self.data_frame_head
 
-        # Non-blocking reactor yield so Klipper can service MCU timers/homing
-        self._pause(0.001)
+        # Non-blocking reactor yield (5ms) so LCD bursts cannot saturate the
+        # 115200-baud MCU serial link ahead of real-time queue_step packets.
+        self._pause(0.005)
 
     def handshake(self):
         """

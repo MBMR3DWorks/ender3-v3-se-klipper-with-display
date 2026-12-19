@@ -612,6 +612,17 @@ class E3v3seDisplay:
         self.last_display_status = None
         self.printer.register_event_handler("klippy:notify_mcu_error", self.handle_mcu_error)
 
+        # Pause periodic LCD traffic during homing/probing moves to avoid
+        # saturating the 115200-baud MCU serial link (prevents Timer too close).
+        self._homing_move_count = 0
+        self._last_progress_pct = None
+        self._last_elapsed_min = None
+        self._last_remain_min = None
+        self.printer.register_event_handler("homing:homing_move_begin", self._handle_homing_begin)
+        self.printer.register_event_handler("homing:homing_move_end", self._handle_homing_end)
+        self.printer.register_event_handler("klippy:disconnect", self._handle_homing_reset)
+        self.printer.register_event_handler("klippy:shutdown", self._handle_homing_reset)
+
         # Icon finder feature
         self.gcode.register_command("ENDER_SE_DISPLAY_ICON_FINDER", self.cmd_IconFinder, desc="Icon Finder")
 
@@ -684,6 +695,15 @@ class E3v3seDisplay:
 
     def handle_mcu_error(self):
         self.show_popup(self.printer.get_state_message())
+
+    def _handle_homing_begin(self, hmove=None):
+        self._homing_move_count += 1
+
+    def _handle_homing_end(self, hmove=None):
+        self._homing_move_count = max(0, self._homing_move_count - 1)
+
+    def _handle_homing_reset(self):
+        self._homing_move_count = 0
 
     def cmd_M117(self, gcmd):
         msg = gcmd.get_raw_command_parameters() or None
@@ -4583,6 +4603,7 @@ class E3v3seDisplay:
         self.Clear_Main_Window()
         # Draw "Printing" or active M117 on header
         msg = self.display_status.message if self.display_status is not None else None
+        self.last_display_status = msg or ""
         self.Draw_Print_Header(msg)
         self.Draw_Printing_Screen()
 
@@ -4607,6 +4628,9 @@ class E3v3seDisplay:
                 name,
             )
 
+        self._last_progress_pct = int(self.pd.getPercent())
+        self._last_elapsed_min = int(self.pd.duration() // 60)
+        self._last_remain_min = int(self.pd.remain() // 60)
         self.Draw_Print_ProgressBar()
         self.Draw_Print_ProgressElapsed()
         self.Draw_Print_ProgressRemain()
@@ -5119,6 +5143,10 @@ class E3v3seDisplay:
     # --------------------------------------------------------------#
 
     def EachMomentUpdate(self, eventtime):
+        # Never spam serial_bridge packets while Klipper is actively homing or probing
+        if self._homing_move_count > 0:
+            return eventtime + self._update_interval
+
         # variable update
         update = self.pd.update_variable()
         if self.last_status != self.pd.status:
@@ -5126,10 +5154,13 @@ class E3v3seDisplay:
             print(self.pd.status)
             if self.pd.status == "printing":
                 self.Goto_PrintProcess()
+                return eventtime + self._update_interval
             elif self.pd.status in ["operational", "complete", "standby", "cancelled"]:
                 self.Goto_MainMenu()
+                return eventtime + self._update_interval
             elif self.pd.status == "error":
                 self.show_popup(self.printer.get_state_message())
+                return eventtime + self._update_interval
 
         if self.is_manual_probe_active():
             if self.checkkey != self.ManualProbeProcess:
@@ -5169,9 +5200,18 @@ class E3v3seDisplay:
                     self.show_continue()
                 else:
                     self.show_pause()
-            self.Draw_Print_ProgressBar()
-            self.Draw_Print_ProgressElapsed()
-            self.Draw_Print_ProgressRemain()
+            cur_pct = int(self.pd.getPercent())
+            if cur_pct != self._last_progress_pct:
+                self._last_progress_pct = cur_pct
+                self.Draw_Print_ProgressBar(cur_pct)
+            cur_elapsed_min = int(self.pd.duration() // 60)
+            if cur_elapsed_min != self._last_elapsed_min:
+                self._last_elapsed_min = cur_elapsed_min
+                self.Draw_Print_ProgressElapsed()
+            cur_remain_min = int(self.pd.remain() // 60)
+            if cur_remain_min != self._last_remain_min:
+                self._last_remain_min = cur_remain_min
+                self.Draw_Print_ProgressRemain()
 
         if self.pd.HMI_flag.home_flag:
             if self.pd.ishomed():
