@@ -488,11 +488,20 @@ class PrinterData:
 
 
     def sendGCode(self, Gcode):
-        self.gcode._process_commands([Gcode])
+        # Run asynchronously via reactor callback + gcode.run_script() so long
+        # commands like G28 never block button callbacks or stall MCU timers.
+        self.reactor.register_callback(
+            lambda eventtime, script=Gcode: self._run_gcode(script)
+        )
+
+    def _run_gcode(self, script):
+        try:
+            self.gcode.run_script(script)
+        except Exception as e:
+            self.error("Error running GCode '%s': %s" % (script, e))
 
     def probe_calibrate(self):
-        self.sendGCode('G28') # home the printer
-        self.sendGCode('PRTOUCH_PROBE_OFFSET CLEAR_NOZZLE=0 APPLY_Z_ADJUST=1') # use the prtouch to find the z offset and apply it
+        self.sendGCode('G28\nPRTOUCH_PROBE_OFFSET CLEAR_NOZZLE=0 APPLY_Z_ADJUST=1') # home and probe z offset
 
     def resume_job(self):
         self.sendGCode('RESUME') # resume the print
@@ -507,8 +516,7 @@ class PrinterData:
         self.sendGCode('M220 S' + str(value)) # set the feedrate through the M220 gcode command
 
     def moveAbsolute(self, axis, pos, feedrate):
-        self.sendGCode('M82') # change to absolute positioning
-        self.sendGCode('G1 {}{} F{}'.format(axis, str(pos), str(feedrate))) # move the specified axis at the set feedrate
+        self.sendGCode('M82\nG1 {}{} F{}'.format(axis, str(pos), str(feedrate))) # absolute positioning + move
 
     def save_settings(self):
         self.sendGCode('SAVE_CONFIG') # save the current configuration changes

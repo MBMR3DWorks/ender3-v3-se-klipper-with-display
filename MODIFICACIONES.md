@@ -34,6 +34,8 @@ git diff 0f707cd6 -- klippy/extras/e3v3se_display.py klippy/extras/printerInterf
 | Corrección de índices y soporte de ventilador (`HAS_FAN`, `HMI_FanSpeed`) | Se corrigieron constantes duplicadas (`TUNE_CASE_FAN`, `TEMP_CASE_FAN`, `PREHEAT_CASE_FAN`, `MOTION_CASE_JERK`), se habilitó `HAS_FAN` autodetectando `[fan]` al iniciar, se implementó `HMI_FanSpeed` + `setFanSpeed()` (`M106`/`M107`) y se implementó `zero_fan_speeds()`. |
 | Correcciones en `Tune` y `Temperatura` | Se corrigieron `HMI_Tune`, `HMI_PrintSpeed` (`EncoderRateLimit` y rango `10..500`), `HMI_ETemp` (envío de `M104` en modo Tune), `HMI_BedTemp` (fila correcta `TUNE_CASE_BED` y envío de `M140` en modo Tune), se eliminaron llamadas heredadas `move_screen_area` que causaban artefactos y se corrigió `preheat("TPU")` + lectura automática de `max_temp` de `printer.cfg`. |
 
+| Fix `Timer too close` al hacer Home desde pantalla (`TJC3224.py`, `printerInterface.py`, `e3v3se_display.py`) | Se reemplazó `time.sleep()` bloqueante por `reactor.pause()`, se combinan paquetes cortos en un solo envío del serial bridge (`<= 44` bytes), se evita redibujar la barra de estado durante `G28` (`Last_Prepare` / `home_flag`) y se ejecutan los comandos G-code y macros desde pantalla de forma asíncrona con `reactor.register_callback` + `gcode.run_script()`. |
+
 ## 2. `klippy/extras/prtouch.py`
 
 Línea ~432, en `cmd_PRTOUCH_PROBE_ZOFFSET`:

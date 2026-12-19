@@ -116,6 +116,13 @@ class TJC3224_LCD:
         """
         self.data_frame += string.encode("utf-8")
 
+    def _pause(self, seconds):
+        reactor = getattr(self.serial, "reactor", None)
+        if reactor is not None and hasattr(reactor, "pause"):
+            reactor.pause(reactor.monotonic() + seconds)
+        else:
+            time.sleep(seconds)
+
     def send(self):
         """
         Sends the prepared data frame to the display according to the T5L_TA serial protocol.
@@ -123,15 +130,21 @@ class TJC3224_LCD:
         Sends the current contents of the data frame, followed by a predefined
         tail sequence. After sending, the data frame is reset to the head sequence.
         """
-        # Write the current data frame and tail sequence to the serial connection
-        self.serial.write(self.data_frame)
-        self.serial.write(self.data_frame_tail)
+        frame = bytes(self.data_frame)
+        tail = bytes(self.data_frame_tail)
+        # Combine frame + tail into one MCU serial_bridge packet when safely within
+        # Klipper's 64-byte MCU message limit; otherwise send in two packets.
+        if len(frame) + len(tail) <= 44:
+            self.serial.write(frame + tail)
+        else:
+            self.serial.write(frame)
+            self.serial.write(tail)
 
         # Reset the data frame to the head sequence for the next transmission
         self.data_frame = self.data_frame_head
 
-        # Delay to allow for proper transmission
-        time.sleep(0.001)
+        # Non-blocking reactor yield so Klipper can service MCU timers/homing
+        self._pause(0.001)
 
     def handshake(self):
         """
@@ -143,7 +156,7 @@ class TJC3224_LCD:
         # Send the initiation byte (0x00)
         self.byte(self.cmd_handshake)
         self.send()
-        time.sleep(0.1)
+        self._pause(0.1)
 
         return True
 

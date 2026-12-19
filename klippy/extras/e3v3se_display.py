@@ -885,12 +885,15 @@ class E3v3seDisplay:
                 macro = self.custom_macros[self.select_misc.now - 1]
                 self.log("Running custom macro '%s'" % macro["id"])
 
-                try:
-                    self.gcode.run_script_from_command(macro["gcode"])
-                except Exception as e:
-                    self.error("Error running custom macro '%s': %s" % (macro["id"], e))
-                    self.gcode.respond_info("Error running custom macro '%s': %s" % (macro["id"], e))
-                    self.show_popup("Error: %s" % e)
+                def _run_macro(eventtime, m=macro):
+                    try:
+                        self.gcode.run_script(m["gcode"])
+                    except Exception as e:
+                        self.error("Error running custom macro '%s': %s" % (m["id"], e))
+                        self.gcode.respond_info("Error running custom macro '%s': %s" % (m["id"], e))
+                        self.show_popup("Error: %s" % e)
+
+                self.reactor.register_callback(_run_macro)
 
     def HMI_Prepare(self):
         """
@@ -3239,7 +3242,10 @@ class E3v3seDisplay:
         )
 
         if with_update:
-            time.sleep(0.005)
+            if hasattr(self.reactor, "pause"):
+                self.reactor.pause(self.reactor.monotonic() + 0.005)
+            else:
+                time.sleep(0.005)
 
     def Draw_Title(self, title):
         self.lcd.draw_string(
@@ -5171,9 +5177,16 @@ class E3v3seDisplay:
             if self.pd.ishomed():
                 self.CompletedHoming()
 
-        # If not in the following, draw the status area
-        status_area_blocklist = [self.MainMenu, self.MessagePopup, self.Misc, self.ManualProbeProcess, self.IconFinder]
-        if update and self.checkkey not in status_area_blocklist:
+        # If not in the following (or while homing), draw the status area
+        status_area_blocklist = [
+            self.MainMenu,
+            self.MessagePopup,
+            self.Misc,
+            self.ManualProbeProcess,
+            self.IconFinder,
+            self.Last_Prepare,
+        ]
+        if update and not self.pd.HMI_flag.home_flag and self.checkkey not in status_area_blocklist:
             self.Draw_Status_Area(update)
 
         # Check for errors and/or incoming messages
